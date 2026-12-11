@@ -192,11 +192,18 @@
         return '<li>' + (st.title ? '<span class="st" dir="auto">' + esc(st.title) + '</span>' : '') +
           '<span class="sb" dir="auto">' + esc(st.body) + '</span></li>';
       }).join('');
-      var ans = '<div class="answer"><span class="albl">الإجابة النهائية</span><p dir="auto">' + esc(q.answer || "—") + '</p></div>';
-      return '<div class="qblock">' + head + qbox +
+      var rule = q.rule ? '<p class="qrule" dir="auto"><span>القاعدة:</span> ' + esc(q.rule) + '</p>' : '';
+      var fixed = q.corrected ? '<span class="qfixed">اتصححت بعد المراجعة</span>' : '';
+      var ans = '<div class="answer"><span class="albl">الإجابة النهائية ' + fixed + '</span><p dir="auto">' + esc(q.answer || "—") + '</p></div>';
+      return '<div class="qblock">' + head + qbox + rule +
         (steps ? '<h2 class="steps-head">الخطوات</h2><ol class="steps">' + steps + '</ol>' : '') + ans + '</div>';
     }).join('');
 
+    var warn = document.getElementById("res-warn");
+    if (warn) {
+      if (data.checked === false) { warn.textContent = "الإجابة دي مراجعتهاش تاني، راجعها مع المدرس قبل ما تكتبها."; warn.hidden = false; }
+      else { warn.hidden = true; }
+    }
     $("#res-body").innerHTML = html;
   }
 

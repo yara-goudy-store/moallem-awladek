@@ -199,6 +199,44 @@ async function transcribe(provider, imageDataUrl) {
   return gemini(process.env.GEMINI_API_KEY, [{ text: TRANSCRIBE_PROMPT }, { inlineData: splitDataUrl(imageDataUrl) }], 1200);
 }
 
+
+// ===== مراجعة الإجابة: بنسال الموديل تاني يتأكد من القاعدة قبل ما التلميذ يشوف الإجابة =====
+function verifyPrompt(questions) {
+  const lines = questions.map((q, i) => {
+    const ans = String(q && q.answer || "").trim();
+    const qs = String(q && q.question || "").trim();
+    return (i + 1) + ") السؤال: " + qs + "\nالإجابة المكتوبة: " + ans;
+  }).join("\n\n");
+  return "دي إجابات تلميذ على أسئلة واجب. راجعها انت كمعلم مصري:\n" +
+    "- اذكر القاعدة اللي بتحكم كل سؤال في سطر واحد (مثال: المطلوب جمع مذكر سالم، يعني بزيادة ون أو ين).\n" +
+    "- قول هل الإجابة المكتوبة صح ولا غلط.\n" +
+    "- لو غلط اكتب الإجابة الصح.\n\n" + lines +
+    "\n\nرد بالـ JSON بس بالشكل ده ومفيش كلام بره الـ JSON:\n" +
+    '{"questions":[{"question":"نص السؤال","rule":"القاعدة في سطر","verdict":"صح أو غلط","answer":"الإجابة الصح"}]}';
+}
+
+async function verifyAnswers(questions, meta) {
+  const body = { text: verifyPrompt(questions) };
+  if (meta && meta.grade) body.grade = meta.grade;
+  if (meta && meta.subject) body.subject = meta.subject;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 55000);
+  try {
+    const r = await fetch(UPSTREAM + "/api/explain", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(body), signal: ctl.signal
+    });
+    const txt = await r.text();
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    let j = null;
+    try { j = JSON.parse(txt); } catch (e) { j = null; }
+    const list = (j && Array.isArray(j.questions)) ? j.questions : null;
+    if (!list || !list.length) return null;
+    return list;
+  } catch (e) { clearTimeout(timer); return null; }
+}
+
 async function solveText(provider, userText) {
   if (provider === "groq") {
     return groq([{ role: "system", content: SYSTEM }, { role: "user", content: userText }], 1600);
@@ -289,8 +327,32 @@ const server = http.createServer(async (req, res) => {
         clearTimeout(timer);
         lastStatus = r.status;
         if (r.ok) {
+          let out = txt, payload = null;
+          try { payload = JSON.parse(txt); } catch (e) { payload = null; }
+          if (payload && payload.ok && Array.isArray(payload.questions) && payload.questions.length) {
+            const reviewed = await verifyAnswers(payload.questions, body);
+            if (reviewed) {
+              let changed = 0;
+              payload.questions = payload.questions.map((q, i) => {
+                const v = reviewed[i] || reviewed.find((x) => String(x.question || "").trim() === String(q.question || "").trim());
+                if (!v) return q;
+                const verdict = String(v.verdict || "").trim();
+                const better = String(v.answer || "").trim();
+                const rule = String(v.rule || "").trim().slice(0, 160);
+                const out2 = Object.assign({}, q);
+                if (rule) out2.rule = rule;
+                if (better && /غلط|خطأ|مش صح/.test(verdict) && better !== String(q.answer || "").trim()) { out2.answer = better; out2.corrected = true; changed++; }
+                return out2;
+              });
+              payload.checked = true;
+              payload.corrected = changed;
+            } else {
+              payload.checked = false;
+            }
+            out = JSON.stringify(payload);
+          }
           res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
-          return res.end(txt);
+          return res.end(out);
         }
         if (r.status !== 429 && r.status < 500) {
           res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
