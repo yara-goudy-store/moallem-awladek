@@ -172,7 +172,7 @@ const server = http.createServer(async (req, res) => {
     try { JSON.parse(raw); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
     // الذكاء الاصطناعي في الـ Worker (المفتاح هناك)، وهنا الواجهة بس عشان تبقى متاحة في مصر
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 55000);
+    const timer = setTimeout(() => ctl.abort(), 100000);
     try {
       const r = await fetch(UPSTREAM + "/api/explain", {
         method: "POST",
