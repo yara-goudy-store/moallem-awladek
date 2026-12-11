@@ -1,4 +1,4 @@
-const CACHE = "moallem-v1";
+const CACHE = "moallem-v9";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon-192.png"];
 
 self.addEventListener("install", (e) => {

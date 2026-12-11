@@ -391,3 +391,40 @@
   renderHistory();
   show("screen-home");
 })();
+
+// ===== المواد حسب الصف (منهج مصر) =====
+var SUBJECTS = {
+  p13: ["لغة عربية", "رياضيات", "إنجليزي", "علوم", "دين", "اكتشف", "تكنولوجيا المعلومات"],
+  p46: ["لغة عربية", "رياضيات", "إنجليزي", "علوم", "دراسات اجتماعية", "دين", "تكنولوجيا المعلومات"],
+  p79: ["لغة عربية", "رياضيات", "إنجليزي", "علوم", "دراسات اجتماعية", "دين", "حاسب آلي"],
+  sec: ["لغة عربية", "إنجليزي", "رياضيات", "فيزياء", "كيمياء", "أحياء", "جيولوجيا", "تاريخ", "جغرافيا", "فلسفة", "دين"],
+  any: ["لغة عربية", "رياضيات", "إنجليزي", "علوم", "دراسات اجتماعية", "دين"]
+};
+var STAGE = {
+  "أولى ابتدائي": "p13", "تانية ابتدائي": "p13", "تالتة ابتدائي": "p13",
+  "رابعة ابتدائي": "p46", "خامسة ابتدائي": "p46", "سادسة ابتدائي": "p46",
+  "أولى إعدادي": "p79", "تانية إعدادي": "p79", "تالتة إعدادي": "p79",
+  "أولى ثانوي": "sec", "تانية ثانوي": "sec", "تالتة ثانوي": "sec"
+};
+function fillSubjects() {
+  var g = document.getElementById("grade");
+  var s = document.getElementById("subject");
+  if (!g || !s) return;
+  var list = SUBJECTS[STAGE[g.value] || "any"];
+  var keep = s.value;
+  s.innerHTML = "";
+  var z = document.createElement("option");
+  z.value = ""; z.textContent = "مش محدد";
+  s.appendChild(z);
+  list.forEach(function (name) {
+    var o = document.createElement("option");
+    o.value = name; o.textContent = name;
+    s.appendChild(o);
+  });
+  if (keep && list.indexOf(keep) !== -1) s.value = keep;
+}
+document.addEventListener("DOMContentLoaded", function () {
+  var g = document.getElementById("grade");
+  if (g) g.addEventListener("change", fillSubjects);
+  fillSubjects();
+});
