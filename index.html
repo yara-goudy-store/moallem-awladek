@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d6b5d">
+<meta name="description" content="صوّر سؤال الواجب وهنشرحهولك خطوة خطوة بالعامية المصرية">
+<title>معلم أولادك</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css?v=8">
+</head>
+<body>
+
+<header class="top">
+  <div class="logo" aria-hidden="true">م</div>
+  <div class="brandtext">
+    <h1>معلم أولادك</h1>
+    <p>صوّر سؤال الواجب وهشرحهولك خطوة خطوة بالعامية</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- الشاشة الرئيسية -->
+  <section id="screen-home" class="screen active">
+    <div class="card">
+      <button class="big primary" id="btn-camera">
+        <span class="ico">📷</span>
+        <span>صوّر سؤال الواجب</span>
+      </button>
+      <button class="big" id="btn-gallery">
+        <span class="ico">🖼️</span>
+        <span>اختار صورة من الموبايل</span>
+      </button>
+      <button class="big" id="btn-type">
+        <span class="ico">✍️</span>
+        <span>اكتب السؤال</span>
+      </button>
+
+      <div id="typebox" class="typebox" hidden>
+        <label class="lbl" for="qtext">اكتب السؤال هنا</label>
+        <textarea id="qtext" rows="4" placeholder="مثال: اشرحلي إزاي أحسب مساحة المثلث"></textarea>
+        <button class="primary wide" id="btn-send-text">اشرحلي السؤال</button>
+      </div>
+
+      <details class="opts">
+        <summary>الصف والمادة (اختياري)</summary>
+        <div class="optrow">
+          <label class="lbl" for="grade">الصف</label>
+          <select id="grade">
+            <option value="">مش محدد</option>
+            <option>أولى ابتدائي</option><option>تانية ابتدائي</option><option>تالتة ابتدائي</option>
+            <option>رابعة ابتدائي</option><option>خامسة ابتدائي</option><option>سادسة ابتدائي</option>
+            <option>أولى إعدادي</option><option>تانية إعدادي</option><option>تالتة إعدادي</option>
+            <option>أولى ثانوي</option><option>تانية ثانوي</option><option>تالتة ثانوي</option>
+          </select>
+        </div>
+        <div class="optrow">
+          <label class="lbl" for="subject">المادة</label>
+          <select id="subject">
+            <option value="">مش محدد</option>
+            <option>رياضيات</option><option>لغة عربية</option><option>إنجليزي</option>
+            <option>علوم</option><option>دراسات اجتماعية</option><option>دين</option>
+            <option>حاسب آلي</option><option>فيزياء</option><option>كيمياء</option><option>أحياء</option>
+          </select>
+        </div>
+      </details>
+
+      <p class="counter" id="counter"></p>
+    </div>
+
+    <section class="history">
+      <h2>آخر الأسئلة</h2>
+      <div id="history-list" class="hlist"></div>
+      <p id="history-empty" class="muted">لسه مفيش أسئلة. ابدأ بأول سؤال.</p>
+    </section>
+  </section>
+
+  <!-- شاشة الانتظار -->
+  <section id="screen-loading" class="screen">
+    <div class="card center">
+      <div class="spinner" aria-hidden="true"></div>
+      <img id="loading-thumb" class="thumb-preview" alt="السؤال اللي بعته" hidden>
+      <p class="loading-msg" id="loading-msg">ببص على السؤال...</p>
+      <p class="muted" id="load-timer">بستنى الرد...</p>
+    </div>
+  </section>
+
+  <!-- شاشة الشرح -->
+  <section id="screen-result" class="screen">
+    <div class="card">
+      <div class="chips">
+        <span class="chip" id="res-subject" hidden></span>
+        <span class="chip ghost" id="res-grade" hidden></span>
+      </div>
+      <p class="qcount" id="res-count" hidden></p>
+      <div id="res-body"></div>
+      <div class="row">
+        <button class="primary" id="btn-again">سؤال تاني</button>
+        <button id="btn-copy">انسخ الشرح</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- شاشة المشكلة -->
+  <section id="screen-error" class="screen">
+    <div class="card center">
+      <div class="emoji" id="err-emoji">😕</div>
+      <h2 id="err-title">حصلت مشكلة</h2>
+      <p class="muted" id="err-body">جرب تاني بعد شوية.</p>
+      <button class="primary wide" id="btn-retry">جرب تاني</button>
+      <button class="wide" id="btn-back">ارجع للرئيسية</button>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>اتعمل لولادك في مصر ❤️</p>
+</footer>
+
+<input type="file" id="file-camera" class="vfile" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input type="file" id="file-gallery" class="vfile" accept="image/*" tabindex="-1" aria-hidden="true">
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js?v=8"></script>
+</body>
+</html>
