@@ -66,7 +66,7 @@
   /* ---------- الشبكة ---------- */
   function postJSON(path, body, timeoutMs) {
     var ctrl = new AbortController();
-    var t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 42000);
+    var t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 110000);
     return fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -239,7 +239,7 @@
   }
 
   /* ---------- إرسال السؤال ---------- */
-  var LOADING_MSGS = ["ببص على الورقة...", "بعدّ الأسئلة اللي فيها...", "بحل سؤال سؤال...", "بجهز الشرح...", "لسه شوية، الورقة فيها أسئلة كتير..."];
+  var LOADING_MSGS = ["ببص على الورقة...", "بعدّ الأسئلة اللي فيها...", "بحل سؤال سؤال...", "بجهز الشرح...", "لسه شوية، الورقة فيها أسئلة كتير...", "الورقة واضحة وبحلها، استحملني دقيقة..."];
   var loadTimer = null;
 
   function startLoading() {
