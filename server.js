@@ -136,6 +136,76 @@ async function runAI(model, userText, imageDataUrl) {
   return textFrom(j.result !== undefined ? j.result : j);
 }
 
+
+function splitDataUrl(u) {
+  const m = /^data:([^;]+);base64,(.*)$/s.exec(u || "");
+  if (!m) return { mimeType: "image/jpeg", data: "" };
+  return { mimeType: m[1], data: m[2] };
+}
+
+async function gemini(key, parts, maxTokens, systemText) {
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const body = { contents: [{ role: "user", parts }], generationConfig: { maxOutputTokens: maxTokens, temperature: 0.2 } };
+  if (systemText) body.systemInstruction = { parts: [{ text: systemText }] };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j.error) throw new Error(j.error.message || "gemini error");
+  const c = j.candidates && j.candidates[0];
+  const ps = (c && c.content && c.content.parts) || [];
+  return ps.map((p) => p.text || "").join("");
+}
+
+
+function splitDataUrl(u) {
+  const m = /^data:([^;]+);base64,(.*)$/s.exec(u || "");
+  if (!m) return { mimeType: "image/jpeg", data: "" };
+  return { mimeType: m[1], data: m[2] };
+}
+
+const TRANSCRIBE_PROMPT = "انسخ كل الكلام المكتوب في الصورة زي ما هو بالحرف، سطر سطر، بالعربي أو الإنجليزي زي ما هو. لو فيه رموز أو كسور أو معادلات اكتبها زي ما هي. ماتحلش أي سؤال وماتضيفش أي كلام من عندك. لو الصورة مش فيها كلام مقروء ارجع بكلمة واحدة: UNREADABLE";
+
+async function gemini(key, parts, maxTokens, systemText) {
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const body = { contents: [{ role: "user", parts }], generationConfig: { maxOutputTokens: maxTokens, temperature: 0.1 } };
+  if (systemText) body.systemInstruction = { parts: [{ text: systemText }] };
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j.error) throw new Error(j.error.message || "gemini error");
+  const c = j.candidates && j.candidates[0];
+  const ps = (c && c.content && c.content.parts) || [];
+  return ps.map((p) => p.text || "").join("");
+}
+
+async function groq(messages, maxTokens) {
+  const model = process.env.GROQ_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct";
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + process.env.GROQ_API_KEY },
+    body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.1 })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j.error) throw new Error((j.error && j.error.message) || "groq error");
+  return ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "");
+}
+
+async function transcribe(provider, imageDataUrl) {
+  if (provider === "groq") {
+    return groq([{ role: "user", content: [ { type: "text", text: TRANSCRIBE_PROMPT }, { type: "image_url", image_url: { url: imageDataUrl } } ] }], 1200);
+  }
+  return gemini(process.env.GEMINI_API_KEY, [{ text: TRANSCRIBE_PROMPT }, { inlineData: splitDataUrl(imageDataUrl) }], 1200);
+}
+
+async function solveText(provider, userText) {
+  if (provider === "groq") {
+    return groq([{ role: "system", content: SYSTEM }, { role: "user", content: userText }], 1600);
+  }
+  return gemini(process.env.GEMINI_API_KEY, [{ text: userText }], 1600, SYSTEM);
+}
+
 // حدود بسيطة في الذاكرة: 5 أسئلة/جهاز/يوم (بتوقيت القاهرة) و4 في الدقيقة
 const dayCounts = new Map();
 const minCounts = new Map();
@@ -165,11 +235,41 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === "/api/health") return send(res, 200, { ok: true, day: cairoDay(), model: MODEL, provider: "workers-ai-rest" });
+
   if (url.pathname === "/api/explain" || url.pathname === "/api/ask") {
     if (req.method !== "POST") return send(res, 405, { ok: false, error: "method" });
-    let raw;
-    try { raw = await readBody(req); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
+    let raw, body;
+    try { raw = await readBody(req); body = JSON.parse(raw); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
+
+    // مزودين مجانيين (Groq أو Gemini) — قراية الورقة الأول، وبعدين حل النص
+    const PROVIDER = process.env.GROQ_API_KEY ? "groq" : (process.env.GEMINI_API_KEY ? "gemini" : null);
+    if (PROVIDER) {
+      const dev = String(body.deviceId || "").slice(0, 64);
+      if (!dev) return send(res, 400, { ok: false, error: "nodevice" });
+      if (!body.image && !(body.text && String(body.text).trim())) return send(res, 400, { ok: false, error: "noinput" });
+      try {
+        let questionText = String(body.text || "").trim();
+        if (body.image) {
+          const t = String(await transcribe(PROVIDER, body.image) || "").trim();
+          if (!t || /UNREADABLE/i.test(t) || t.length < 3) return send(res, 422, { ok: false, error: "unreadable" });
+          questionText = (questionText ? questionText + "\n\n" : "") + "نص الورقة زي ما هو مكتوب فيها:\n" + t;
+        }
+        const bits = [questionText];
+        if (body.grade) bits.push("الصف: " + body.grade);
+        if (body.subject) bits.push("المادة: " + body.subject);
+        bits.push("رد بالـ JSON بس بالشكل المطلوب، ومفيش أي كلام بره الـ JSON.");
+        const out = await solveText(PROVIDER, bits.join("\n"));
+        const parsed = normalize(extractJson(out));
+        if (!parsed) return send(res, 502, { ok: false, error: "unparsed" });
+        if (parsed.error) return send(res, 422, { ok: false, error: "unreadable" });
+        return send(res, 200, { ok: true, subject: parsed.subject, count: parsed.count, questions: parsed.questions, remaining: null, limit: null, day: cairoDay(), engine: PROVIDER });
+      } catch (e) {
+        return send(res, 502, { ok: false, error: "upstream", detail: String(e.message || e).slice(0, 200) });
+      }
+    }
+
     try { JSON.parse(raw); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
+
     // الذكاء الاصطناعي في الـ Worker (المفتاح هناك)، وهنا الواجهة بس عشان تبقى متاحة في مصر
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 100000);
