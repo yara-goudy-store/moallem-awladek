@@ -228,12 +228,18 @@
     } else if (kind === "noinput") {
       e.textContent = "✍️"; t.textContent = "محتاج السؤال";
       b.textContent = "اكتب السؤال أو صوره الأول.";
+    } else if (kind === "timeout") {
+      e.textContent = "📸"; t.textContent = "الورقة كبيرة عليه";
+      b.textContent = "صور جزء من الورقة (سؤال أو سؤالين) وجرب تاني، أو اكتب السؤال في خانة الكتابة.";
+    } else if (kind === "busy") {
+      e.textContent = "⏳"; t.textContent = "المعلم مشغول شوية";
+      b.textContent = "المعلم بيحل واجبات تانية دلوقتي. استنى دقيقة واضغط جرب تاني.";
     } else if (kind === "slowdown") {
       e.textContent = "🐢"; t.textContent = "استنى شوية";
       b.textContent = "بعت أسئلة كتير ورا بعض. استنى دقيقة وجرب تاني.";
     } else {
       e.textContent = "😕"; t.textContent = "حصلت مشكلة";
-      b.textContent = "حاول تاني بعد شوية. لو المشكلة فضلت، اتأكد من النت.";
+      b.textContent = "مقدرتش أوصل للمعلم. اتأكد إن النت شغال واضغط جرب تاني، ولو فضلت المشكلة استنى دقيقة.";
     }
     show("screen-error");
   }
@@ -314,6 +320,8 @@
     if (b.error === "unreadable") { showError("unreadable"); return; }
     if (b.error === "noinput" || b.error === "badimage") { showError("noinput"); return; }
     if (b.error === "slowdown") { showError("slowdown"); return; }
+    if (b.error === "timeout") { showError("timeout"); return; }
+    if (b.error === "upstream" || res.status === 429 || res.status === 502) { showError("busy"); return; }
     if (navigator.onLine === false) { showError("offline"); return; }
     showError("net");
   }

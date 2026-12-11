@@ -271,23 +271,40 @@ const server = http.createServer(async (req, res) => {
     try { JSON.parse(raw); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
 
     // الذكاء الاصطناعي في الـ Worker (المفتاح هناك)، وهنا الواجهة بس عشان تبقى متاحة في مصر
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 100000);
-    try {
-      const r = await fetch(UPSTREAM + "/api/explain", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: raw,
-        signal: ctl.signal
-      });
-      const txt = await r.text();
-      clearTimeout(timer);
-      res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
-      return res.end(txt);
-    } catch (e) {
-      clearTimeout(timer);
-      return send(res, 504, { ok: false, error: "upstream" });
+    // الـ Worker المجاني بيرد متأخر أو بيفشل أحيانا، فبنعيد المحاولة بفاصل قصير قبل ما نطلع خطأ للتلميذ
+    const ATTEMPTS = [
+      { timeout: 45000, wait: 0 },
+      { timeout: 28000, wait: 1500 },
+      { timeout: 18000, wait: 3000 }
+    ];
+    let lastStatus = 0, lastErr = "", lastWasTimeout = false;
+    for (let i = 0; i < ATTEMPTS.length; i++) {
+      const a = ATTEMPTS[i];
+      if (a.wait) await new Promise((r) => setTimeout(r, a.wait));
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), a.timeout);
+      try {
+        const r = await fetch(UPSTREAM + "/api/explain", { method: "POST", headers: { "content-type": "application/json" }, body: raw, signal: ctl.signal });
+        const txt = await r.text();
+        clearTimeout(timer);
+        lastStatus = r.status;
+        if (r.ok) {
+          res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
+          return res.end(txt);
+        }
+        if (r.status !== 429 && r.status < 500) {
+          res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
+          return res.end(txt);
+        }
+        lastErr = txt.slice(0, 200);
+      } catch (e) {
+        clearTimeout(timer);
+        lastWasTimeout = !!(e && (e.name === "AbortError" || /abort/i.test(String(e.message))));
+        lastErr = String((e && e.message) || e).slice(0, 200);
+      }
     }
+    console.log("upstream failed after retries", lastStatus, lastWasTimeout, lastErr);
+    return send(res, lastWasTimeout ? 504 : 502, { ok: false, error: lastWasTimeout ? "timeout" : "upstream", status: lastStatus });
   }
 
   // ملفات التطبيق
