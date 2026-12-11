@@ -291,6 +291,19 @@
         question: (qs[0] && qs[0].question) ? qs[0].question : (payload.text || "سؤال من صورة")
       };
       state.lastData = data;
+      var readText = qs.map(function (q) { return (q.question || "").trim(); }).filter(Boolean).join("\n");
+      if (payload.image && readText) {
+        state.pending = { data: data, payload: payload };
+        state.readMode = "confirm";
+        var ta = $("#read-text");
+        ta.value = readText;
+        ta.readOnly = true;
+        $("#btn-read-ok").textContent = "اقرا كده صح";
+        $("#btn-read-edit").textContent = "عدّل النص";
+        $("#btn-read-edit").hidden = false;
+        show("screen-read");
+        return;
+      }
       renderResult(data);
       show("screen-result");
       addHistory(data);
@@ -347,6 +360,43 @@
     if (!txt) { toast("اكتب السؤال الأول"); return; }
     var meta = currentMeta();
     submit({ text: txt, grade: meta.grade, subject: meta.subject }, null);
+  });
+
+  $("#btn-read-ok").addEventListener("click", function () {
+    var st = state.pending;
+    if (!st) { show("screen-home"); return; }
+    var ta = $("#read-text");
+    if (state.readMode === "edit") {
+      var txt = ta.value.trim();
+      if (!txt) { toast("اكتب السؤال الأول"); return; }
+      state.pending = null;
+      submit({ text: txt, grade: st.payload.grade || "", subject: st.payload.subject || "" }, null);
+      return;
+    }
+    state.pending = null;
+    renderResult(st.data);
+    show("screen-result");
+    addHistory(st.data);
+  });
+
+  $("#btn-read-edit").addEventListener("click", function () {
+    var st = state.pending;
+    if (!st) return;
+    if (state.readMode === "edit") {
+      state.readMode = "confirm";
+      $("#read-text").value = st.data.questions.map(function (q) { return (q.question || "").trim(); }).filter(Boolean).join("\n");
+      $("#read-text").readOnly = true;
+      $("#btn-read-ok").textContent = "اقرا كده صح";
+      $("#btn-read-edit").textContent = "عدّل النص";
+      return;
+    }
+    state.readMode = "edit";
+    var ta = $("#read-text");
+    ta.readOnly = false;
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    $("#btn-read-ok").textContent = "حل النص المعدّل";
+    $("#btn-read-edit").textContent = "رجّع زي ما كان";
   });
 
   $("#btn-again").addEventListener("click", function () {

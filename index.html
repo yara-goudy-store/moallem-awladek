@@ -85,6 +85,19 @@
     </div>
   </section>
 
+  <!-- شاشة تأكيد اللي اتقرا من الورقة -->
+  <section id="screen-read" class="screen">
+    <div class="card">
+      <h2 class="qhead">اللي قريته من الورقة</h2>
+      <p class="muted">راجع النص ده الأول. لو فيه كلمة غلط عدّلها، والشرح هيتبني على النص اللي انت تأكده.</p>
+      <textarea id="read-text" rows="9" dir="auto" readonly></textarea>
+      <div class="row">
+        <button class="primary" id="btn-read-ok">اقرا كده صح</button>
+        <button id="btn-read-edit">عدّل النص</button>
+      </div>
+    </div>
+  </section>
+
   <!-- شاشة الشرح -->
   <section id="screen-result" class="screen">
     <div class="card">
@@ -122,6 +135,6 @@
 <input type="file" id="file-gallery" class="vfile" accept="image/*" tabindex="-1" aria-hidden="true">
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
