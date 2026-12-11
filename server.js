@@ -220,7 +220,7 @@ async function verifyAnswers(questions, meta) {
   if (meta && meta.grade) body.grade = meta.grade;
   if (meta && meta.subject) body.subject = meta.subject;
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 55000);
+  const timer = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(UPSTREAM + "/api/explain", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -322,14 +322,16 @@ const server = http.createServer(async (req, res) => {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), a.timeout);
       try {
+        const t0 = Date.now();
         const r = await fetch(UPSTREAM + "/api/explain", { method: "POST", headers: { "content-type": "application/json" }, body: raw, signal: ctl.signal });
         const txt = await r.text();
+        const solveMs = Date.now() - t0;
         clearTimeout(timer);
         lastStatus = r.status;
         if (r.ok) {
           let out = txt, payload = null;
           try { payload = JSON.parse(txt); } catch (e) { payload = null; }
-          if (payload && payload.ok && Array.isArray(payload.questions) && payload.questions.length) {
+          if (payload && payload.ok && Array.isArray(payload.questions) && payload.questions.length && solveMs <= 60000) {
             const reviewed = await verifyAnswers(payload.questions, body);
             if (reviewed) {
               let changed = 0;
