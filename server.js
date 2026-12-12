@@ -211,6 +211,21 @@ const norm = (v) => String(v || "")
   .replace(/[^\u0600-\u06FF0-9a-zA-Z]/g, "")
   .toLowerCase();
 
+
+// ===== فحص القاعدة من غير موديل: بنتأكد إن نهاية الإجابة على قد القاعدة المطلوبة =====
+const stripAr = (v) => String(v || "").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/\s+/g, "").trim();
+function ruleCheck(question, answer) {
+  const q = stripAr(question), a = stripAr(answer);
+  if (!a) return "";
+  if (/جمع\s*مذكر\s*سالم/.test(q)) {
+    if (!/(ون|ين)$/.test(a)) return "الإجابة مش على القاعدة: جمع المذكر السالم لازم ينتهي بـ «ون» أو «ين».";
+  }
+  if (/جمع\s*مؤنث\s*سالم/.test(q)) {
+    if (!/ات$/.test(a)) return "الإجابة مش على القاعدة: جمع المؤنث السالم لازم ينتهي بـ «ات».";
+  }
+  return "";
+}
+
 async function solveAgain(body) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 40000);
@@ -330,7 +345,7 @@ const server = http.createServer(async (req, res) => {
         if (r.ok) {
           let out = txt, payload = null;
           try { payload = JSON.parse(txt); } catch (e) { payload = null; }
-          if (payload && payload.ok && Array.isArray(payload.questions) && payload.questions.length && solveMs <= 60000) {
+          if (payload && payload.ok && Array.isArray(payload.questions) && process.env.VERIFY === "1" && solveMs <= 60000) {
             const again = await solveAgain(JSON.parse(rawOut));
             if (again) {
               let disputed = 0;
@@ -345,6 +360,17 @@ const server = http.createServer(async (req, res) => {
             } else {
               payload.checked = false;
             }
+            out = JSON.stringify(payload);
+          }
+          if (payload && payload.ok && Array.isArray(payload.questions)) {
+            let warned = 0;
+            payload.questions = payload.questions.map((q) => {
+              const w = ruleCheck(q.question, q.answer);
+              if (!w) return q;
+              warned++;
+              return Object.assign({}, q, { ruleWarn: w });
+            });
+            if (warned) payload.ruleWarned = warned;
             out = JSON.stringify(payload);
           }
           res.writeHead(r.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" });
