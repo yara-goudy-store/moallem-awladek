@@ -200,29 +200,20 @@ async function transcribe(provider, imageDataUrl) {
 }
 
 
-// ===== مراجعة الإجابة: بنسال الموديل تاني يتأكد من القاعدة قبل ما التلميذ يشوف الإجابة =====
-function verifyPrompt(questions) {
-  const lines = questions.map((q, i) => {
-    const ans = String(q && q.answer || "").trim();
-    const qs = String(q && q.question || "").trim();
-    return (i + 1) + ") السؤال: " + qs + "\nالإجابة المكتوبة: " + ans;
-  }).join("\n\n");
-  return "دي إجابات تلميذ على أسئلة واجب. راجعها انت كمعلم مصري:\n" +
-    "- اذكر القاعدة اللي بتحكم كل سؤال في سطر واحد (مثال: المطلوب جمع مذكر سالم، يعني بزيادة ون أو ين).\n" +
-    "- قول هل الإجابة المكتوبة صح ولا غلط.\n" +
-    "- لو غلط اكتب الإجابة الصح.\n\n" + lines +
-    "\n\nرد بالـ JSON بس بالشكل ده ومفيش كلام بره الـ JSON:\n" +
-    '{"questions":[{"question":"نص السؤال","rule":"القاعدة في سطر","verdict":"صح أو غلط","answer":"الإجابة الصح"}]}';
-}
+// ===== مراجعة الإجابة: بنبعت نفس الأسئلة تاني ونقارن الاجابات =====
+// الـ Worker نظامه ثابت ومش بيقبل طلب "راجع"، فبنستخدم نداء تاني كاختبار اتفاق:
+// لو الموديل طلع اجابة مختلفة، بنقول للتلميذ إن الاجابة مش مستقرة بدل ما نعرضها كأنها مؤكدة.
+const norm = (v) => String(v || "")
+  .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+  .replace(/[\u0623\u0625\u0622]/g, "\u0627")
+  .replace(/\u0649/g, "\u064A")
+  .replace(/\u0629/g, "\u0647")
+  .replace(/[^\u0600-\u06FF0-9a-zA-Z]/g, "")
+  .toLowerCase();
 
-async function verifyAnswers(questions, meta) {
-  // الـ Worker بيرفض أي طلب من غير deviceId، فبنبعت واحد مشتق عشان سؤال التلميذ ما يستهلكش عداده
-  const body = { text: verifyPrompt(questions) };
-  if (meta && meta.deviceId) body.deviceId = String(meta.deviceId).slice(0, 56) + "-check";
-  if (meta && meta.grade) body.grade = meta.grade;
-  if (meta && meta.subject) body.subject = meta.subject;
+async function solveAgain(body) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
+  const timer = setTimeout(() => ctl.abort(), 40000);
   try {
     const r = await fetch(UPSTREAM + "/api/explain", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -233,9 +224,7 @@ async function verifyAnswers(questions, meta) {
     if (!r.ok) return null;
     let j = null;
     try { j = JSON.parse(txt); } catch (e) { j = null; }
-    const list = (j && Array.isArray(j.questions)) ? j.questions : null;
-    if (!list || !list.length) return null;
-    return list;
+    return (j && Array.isArray(j.questions) && j.questions.length) ? j.questions : null;
   } catch (e) { clearTimeout(timer); return null; }
 }
 
@@ -311,6 +300,15 @@ const server = http.createServer(async (req, res) => {
     try { JSON.parse(raw); } catch (e) { return send(res, 400, { ok: false, error: "badjson" }); }
 
     // الذكاء الاصطناعي في الـ Worker (المفتاح هناك)، وهنا الواجهة بس عشان تبقى متاحة في مصر
+    // بنطلب من الموديل يقول القاعدة اللي بيحكم بيها السؤال، عشان التلميذ يشوفها قبل الإجابة
+    const RULE_HINT = "\n\nوقبل ما تحل، اكتب في أول خطوة القاعدة اللي بتحكم السؤال في سطر واحد (مثال: جمع مذكر سالم يعني بزيادة ون أو ين).";
+    let sendBody = body;
+    try {
+      sendBody = Object.assign({}, body);
+      sendBody.text = String(body.text || "") + RULE_HINT;
+    } catch (e) { sendBody = body; }
+    const rawOut = JSON.stringify(sendBody);
+
     // الـ Worker المجاني بيرد متأخر أو بيفشل أحيانا، فبنعيد المحاولة بفاصل قصير قبل ما نطلع خطأ للتلميذ
     const ATTEMPTS = [
       { timeout: 55000, wait: 0 },
@@ -324,7 +322,7 @@ const server = http.createServer(async (req, res) => {
       const timer = setTimeout(() => ctl.abort(), a.timeout);
       try {
         const t0 = Date.now();
-        const r = await fetch(UPSTREAM + "/api/explain", { method: "POST", headers: { "content-type": "application/json" }, body: raw, signal: ctl.signal });
+        const r = await fetch(UPSTREAM + "/api/explain", { method: "POST", headers: { "content-type": "application/json" }, body: rawOut, signal: ctl.signal });
         const txt = await r.text();
         const solveMs = Date.now() - t0;
         clearTimeout(timer);
@@ -333,22 +331,17 @@ const server = http.createServer(async (req, res) => {
           let out = txt, payload = null;
           try { payload = JSON.parse(txt); } catch (e) { payload = null; }
           if (payload && payload.ok && Array.isArray(payload.questions) && payload.questions.length && solveMs <= 60000) {
-            const reviewed = await verifyAnswers(payload.questions, body);
-            if (reviewed) {
-              let changed = 0;
+            const again = await solveAgain(JSON.parse(rawOut));
+            if (again) {
+              let disputed = 0;
               payload.questions = payload.questions.map((q, i) => {
-                const v = reviewed[i] || reviewed.find((x) => String(x.question || "").trim() === String(q.question || "").trim());
-                if (!v) return q;
-                const verdict = String(v.verdict || "").trim();
-                const better = String(v.answer || "").trim();
-                const rule = String(v.rule || "").trim().slice(0, 160);
+                const a = norm(q.answer), b2 = again[i] ? norm(again[i].answer) : a;
                 const out2 = Object.assign({}, q);
-                if (rule) out2.rule = rule;
-                if (better && /غلط|خطأ|مش صح/.test(verdict) && better !== String(q.answer || "").trim()) { out2.answer = better; out2.corrected = true; changed++; }
+                if (a && b2 && a !== b2) { out2.disputed = true; disputed++; }
                 return out2;
               });
               payload.checked = true;
-              payload.corrected = changed;
+              payload.disputed = disputed;
             } else {
               payload.checked = false;
             }

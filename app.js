@@ -194,6 +194,7 @@
       }).join('');
       var rule = q.rule ? '<p class="qrule" dir="auto"><span>القاعدة:</span> ' + esc(q.rule) + '</p>' : '';
       var fixed = q.corrected ? '<span class="qfixed">اتصححت بعد المراجعة</span>' : '';
+      if (q.disputed) rule = '<p class="qrule warn" dir="auto"><span>خد بالك:</span> المعلم طلع إجابة تانية للسؤال ده في المرة التانية، راجعها مع المدرس قبل ما تكتبها.</p>' + rule;
       var ans = '<div class="answer"><span class="albl">الإجابة النهائية ' + fixed + '</span><p dir="auto">' + esc(q.answer || "—") + '</p></div>';
       return '<div class="qblock">' + head + qbox + rule +
         (steps ? '<h2 class="steps-head">الخطوات</h2><ol class="steps">' + steps + '</ol>' : '') + ans + '</div>';
