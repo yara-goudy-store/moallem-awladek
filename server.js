@@ -216,7 +216,9 @@ function verifyPrompt(questions) {
 }
 
 async function verifyAnswers(questions, meta) {
+  // الـ Worker بيرفض أي طلب من غير deviceId، فبنبعت واحد مشتق عشان سؤال التلميذ ما يستهلكش عداده
   const body = { text: verifyPrompt(questions) };
+  if (meta && meta.deviceId) body.deviceId = String(meta.deviceId).slice(0, 56) + "-check";
   if (meta && meta.grade) body.grade = meta.grade;
   if (meta && meta.subject) body.subject = meta.subject;
   const ctl = new AbortController();
