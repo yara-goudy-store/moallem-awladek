@@ -311,9 +311,8 @@ const server = http.createServer(async (req, res) => {
     // الذكاء الاصطناعي في الـ Worker (المفتاح هناك)، وهنا الواجهة بس عشان تبقى متاحة في مصر
     // الـ Worker المجاني بيرد متأخر أو بيفشل أحيانا، فبنعيد المحاولة بفاصل قصير قبل ما نطلع خطأ للتلميذ
     const ATTEMPTS = [
-      { timeout: 45000, wait: 0 },
-      { timeout: 28000, wait: 1500 },
-      { timeout: 18000, wait: 3000 }
+      { timeout: 55000, wait: 0 },
+      { timeout: 28000, wait: 1500 }
     ];
     let lastStatus = 0, lastErr = "", lastWasTimeout = false;
     for (let i = 0; i < ATTEMPTS.length; i++) {
